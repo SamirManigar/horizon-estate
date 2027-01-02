@@ -1,28 +1,36 @@
 import { useEffect, useState } from 'react'
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion'
-import { Check, Search, Compass, TrendingUp, User, PhoneCall } from 'lucide-react'
-import { Navbar } from './components/Navbar'
-import { HeroSection } from './components/HeroSection'
-import { FilterAndGridSection } from './components/FilterAndGridSection'
-import { ProcessSection } from './components/ProcessSection'
+import { Check, Home, Sparkles, User, MessageSquare, PhoneCall } from 'lucide-react'
+import { HeroSection, type HeroSearchFilters } from './components/HeroSection'
+import { AboutBentoSection } from './components/AboutBentoSection'
+import { FeaturedHomesSection } from './components/FeaturedHomesSection'
 import { AgentsSection } from './components/AgentsSection'
-import { MetricsSection } from './components/MetricsSection'
-import { InvestmentOffersSection } from './components/InvestmentOffersSection'
-import { SmartSelectionSection } from './components/SmartSelectionSection'
+import { TestimonialsSection } from './components/TestimonialsSection'
+import { CommunitySection } from './components/CommunitySection'
 import { Footer } from './components/Footer'
 import { Modals, type ModalState } from './components/Modals'
+import type { ListingCategory, PropertyListing } from './data/horizonData'
 
-const MOBILE_NAV = [
-  { id: 'properties', label: 'Explore', icon: Search },
-  { id: 'how-it-works', label: 'Process', icon: Compass },
-  { id: 'investments', label: 'Invest', icon: TrendingUp },
+const MOBILE_TABS = [
+  { id: 'featured', label: 'Homes', icon: Home },
+  { id: 'about', label: 'About', icon: Sparkles },
   { id: 'agents', label: 'Advisor', icon: User },
+  { id: 'reviews', label: 'Reviews', icon: MessageSquare },
 ] as const
 
+const DEFAULT_FILTERS: HeroSearchFilters = {
+  type: 'All property types',
+  priceLabel: 'Any price',
+  location: 'All locations',
+}
+
 export function App() {
+  const [filters, setFilters] = useState<HeroSearchFilters>(DEFAULT_FILTERS)
+  const [activeCategory, setActiveCategory] = useState<ListingCategory | 'Saved'>('All')
+  const [savedIds, setSavedIds] = useState<string[]>([])
   const [modal, setModal] = useState<ModalState>({ type: 'none' })
   const [toast, setToast] = useState<string | null>(null)
-  const [activeSection, setActiveSection] = useState<string>('properties')
+  const [activeSection, setActiveSection] = useState<string>('featured')
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -35,103 +43,102 @@ export function App() {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  // Highlight active section in mobile bottom navigation bar
+  const handleToggleSave = (e: React.MouseEvent, property: PropertyListing) => {
+    e.stopPropagation()
+    const exists = savedIds.includes(property.id)
+    setSavedIds((prev) =>
+      exists ? prev.filter((id) => id !== property.id) : [...prev, property.id]
+    )
+    showToast(exists ? `Removed ${property.name} from saved` : `Saved ${property.name}`)
+  }
+
+  const handleResetFilters = () => {
+    setFilters(DEFAULT_FILTERS)
+    setActiveCategory('All')
+  }
+
   useEffect(() => {
-    const ids = MOBILE_NAV.map((item) => item.id)
-    const elements = ids
+    const ids = MOBILE_TABS.map((t) => t.id)
+    const nodes = ids
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => Boolean(el))
+    if (!nodes.length) return
 
-    if (!elements.length) return
-
-    const observer = new IntersectionObserver(
+    const obs = new IntersectionObserver(
       (entries) => {
-        const visible = entries
+        const hit = entries
           .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)
-        if (visible[0]?.target.id) {
-          setActiveSection(visible[0].target.id)
-        }
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
+        if (hit?.target.id) setActiveSection(hit.target.id)
       },
-      { rootMargin: '-25% 0px -45% 0px', threshold: [0.1, 0.35, 0.6] }
+      { rootMargin: '-25% 0px -45% 0px', threshold: [0.15, 0.4, 0.7] }
     )
-
-    elements.forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
+    nodes.forEach((n) => obs.observe(n))
+    return () => obs.disconnect()
   }, [])
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#F8F8F8] text-[#0D0E11]">
-        <Navbar
-          onOpenPostProperty={() => setModal({ type: 'post-property' })}
-          onBookCall={() => setModal({ type: 'consultation', context: 'Book a private call' })}
-        />
-
+      <div className="min-h-screen bg-white text-[#0D0E11]">
         <main>
           <HeroSection
-            onBookCall={() => setModal({ type: 'consultation', context: 'Book a private call' })}
-            onExplore={() => scrollTo('properties')}
+            filters={filters}
+            onChangeFilters={setFilters}
+            onSearch={() => scrollTo('featured')}
+            onOpenSignIn={() => setModal({ type: 'signin' })}
+            onOpenBookCall={() => setModal({ type: 'consultation', context: 'Book a private call' })}
+            onQuickCategory={(cat) => {
+              if (cat === 'Buy' || cat === 'Rent') setActiveCategory(cat)
+            }}
           />
 
-          <FilterAndGridSection
+          <AboutBentoSection onExplore={() => scrollTo('featured')} />
+
+          <FeaturedHomesSection
+            activeCategory={activeCategory}
+            onSelectCategory={setActiveCategory}
+            searchFilters={filters}
+            onResetFilters={handleResetFilters}
+            savedIds={savedIds}
+            onToggleSave={handleToggleSave}
             onSelectProperty={(property) => setModal({ type: 'property', property })}
-            onToast={showToast}
-          />
-
-          <ProcessSection
-            onConsultation={(context) => setModal({ type: 'consultation', context })}
           />
 
           <AgentsSection
             onContactAgent={(agent) => setModal({ type: 'agent', agent })}
-            onBookConsultation={(context) => setModal({ type: 'consultation', context })}
+            onBookCall={(context) => setModal({ type: 'consultation', context })}
           />
 
-          <MetricsSection />
+          <TestimonialsSection />
 
-          <InvestmentOffersSection
-            onBookOffer={(offer) => setModal({ type: 'offer', offer })}
-            onDownloadBrochure={(offer) =>
-              showToast(`Preparing brochure PDF for ${offer.name}...`)
-            }
-          />
-
-          <SmartSelectionSection
-            onExplore={() => scrollTo('properties')}
-            onConsultation={() =>
-              setModal({ type: 'consultation', context: 'Private curation consultation' })
-            }
-          />
+          <CommunitySection onJoinCommunity={() => setModal({ type: 'community' })} />
         </main>
 
         <Footer
           onBookCall={() => setModal({ type: 'consultation', context: 'Book a private call' })}
-          onOpenPostProperty={() => setModal({ type: 'post-property' })}
+          onJoinCommunity={() => setModal({ type: 'community' })}
         />
 
-        {/* Thumb-friendly Sticky Bottom App Bar (Mobile only < md) */}
+        {/* Sleek Sticky Mobile Bottom Nav Bar (< md only) */}
         <nav
           aria-label="Mobile quick navigation"
-          className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-[#FCFCFC]/94 backdrop-blur-lg border-t border-[#E5E5E5] px-2 pt-2 pb-safe shadow-[0_-8px_24px_-12px_rgba(13,14,17,0.12)]"
+          className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-[#141414]/94 backdrop-blur-lg border-t border-white/10 px-2 pt-2 pb-safe shadow-[0_-10px_28px_-10px_rgba(0,0,0,0.35)]"
         >
           <div className="grid grid-cols-5 items-center gap-1">
-            {MOBILE_NAV.map((item) => {
-              const Icon = item.icon
-              const isActive = activeSection === item.id
+            {MOBILE_TABS.map((tab) => {
+              const Icon = tab.icon
+              const isActive = activeSection === tab.id
               return (
                 <button
-                  key={item.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => scrollTo(item.id)}
-                  className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-[2px] transition-colors ${
-                    isActive ? 'text-[#0D0E11]' : 'text-[#9A9CA1]'
+                  onClick={() => scrollTo(tab.id)}
+                  className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-[10px] transition-colors ${
+                    isActive ? 'text-[#00E02E]' : 'text-white/55'
                   }`}
                 >
-                  <Icon className="w-[18px] h-[18px]" strokeWidth={isActive ? 2.1 : 1.7} />
-                  <span className={`text-[10px] leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>
-                    {item.label}
-                  </span>
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={isActive ? 2.2 : 1.7} />
+                  <span className="text-[10px] font-medium leading-none">{tab.label}</span>
                 </button>
               )
             })}
@@ -139,31 +146,29 @@ export function App() {
             <button
               type="button"
               onClick={() => setModal({ type: 'consultation', context: 'Book a private call' })}
-              className="flex flex-col items-center justify-center gap-1 py-1.5 mx-0.5 rounded-[2px] bg-[#0D0E11] text-white active:bg-[#23252b]"
+              className="flex flex-col items-center justify-center gap-1 py-1.5 mx-0.5 rounded-[12px] bg-[#00E02E] text-[#0B120C] font-semibold active:scale-95 transition-transform"
             >
-              <PhoneCall className="w-[17px] h-[17px]" strokeWidth={1.9} />
-              <span className="text-[10px] font-medium leading-none">Book</span>
+              <PhoneCall className="w-[17px] h-[17px]" strokeWidth={2.2} />
+              <span className="text-[10px] leading-none">Book</span>
             </button>
           </div>
         </nav>
 
-        {/* Interactive Modals (native bottom-sheet on mobile) */}
         <Modals
           modal={modal}
           onClose={() => setModal({ type: 'none' })}
           onToast={showToast}
         />
 
-        {/* Toast confirmation banner */}
         <AnimatePresence>
           {toast && (
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 12 }}
-              className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] bg-[#0D0E11] text-white px-4 py-2.5 rounded-[2px] text-[12.5px] font-medium shadow-xl inline-flex items-center gap-2 whitespace-nowrap"
+              exit={{ opacity: 0, y: 10 }}
+              className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] bg-[#141414] text-white px-4 py-2.5 rounded-full text-[12.5px] font-medium shadow-xl border border-white/10 inline-flex items-center gap-2 whitespace-nowrap"
             >
-              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Check className="w-3.5 h-3.5 text-[#00E02E] shrink-0" />
               <span className="truncate">{toast}</span>
             </motion.div>
           )}
